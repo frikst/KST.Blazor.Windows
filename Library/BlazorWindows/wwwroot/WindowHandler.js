@@ -1,4 +1,5 @@
-﻿const originalAddEventListener = document.addEventListener;
+﻿import { originalAddEventListener, preInitEventListeners } from "./PreInit.js";
+
 const originalQuerySelector = document.querySelector;
 const blazorElRegex = /^\[_bl_(\w{8}-\w{4}-\w{4}-\w{4}-\w{12}|\d+)\]$/i;
 
@@ -413,6 +414,9 @@ export function Init() {
     }
     document.addEventListener = customAddEventListener;
     document.querySelector = customQuerySelector;
+
+    eventListeners.push(...preInitEventListeners);
+    window.console.log(preInitEventListeners);
 
     document.addEventListener("pointerdown", trackActiveWindow, true);
     document.addEventListener("keydown", trackActiveWindow, true);
