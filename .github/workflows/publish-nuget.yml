@@ -21,21 +21,21 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore
-        run: dotnet restore
-
-      - name: Build
-        run: dotnet build --configuration Release --no-restore
-
       - name: Set package version from tag
         id: set-version
         run: echo "PACKAGE_VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_ENV
 
+      - name: Restore
+        run: dotnet restore /p:Version=$PACKAGE_VERSION
+
+      - name: Build
+        run: dotnet build --configuration Release --no-restore /p:Version=$PACKAGE_VERSION
+
       - name: Pack
         run: |
           mkdir -p ./artifacts
-          dotnet pack ./Library/BlazorWindows.Abstractions/BlazorWindows.Abstractions.csproj --configuration Release --output ./artifacts /p:PackageVersion=$PACKAGE_VERSION
-          dotnet pack ./Library/BlazorWindows/BlazorWindows.csproj --configuration Release --output ./artifacts /p:PackageVersion=$PACKAGE_VERSION
+          dotnet pack ./Library/BlazorWindows.Abstractions/BlazorWindows.Abstractions.csproj --configuration Release --no-build --output ./artifacts /p:Version=$PACKAGE_VERSION
+          dotnet pack ./Library/BlazorWindows/BlazorWindows.csproj --configuration Release --no-build --output ./artifacts /p:Version=$PACKAGE_VERSION
 
       - name: Create GitHub Release and upload package artifacts
         run: >
