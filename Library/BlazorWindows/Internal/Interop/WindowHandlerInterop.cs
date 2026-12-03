@@ -60,7 +60,8 @@ namespace KST.Blazor.Windows.Internal.Interop
 			}
 		}
 
-		private readonly Lazy<Task<IJSObjectReference>> aModule;
+		private readonly IJSRuntime aJsRuntime;
+		private IJSObjectReference? aModule;
 
 		/// <summary>
 		/// Initializes the javascript interop service
@@ -68,7 +69,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <param name="jsRuntime">Javascript runtime used to communicate with javascript module</param>
 		public WindowHandlerInterop(IJSRuntime jsRuntime)
 		{
-			this.aModule = new Lazy<Task<IJSObjectReference>>(async () => await jsRuntime.InvokeAsync<IJSObjectReference>("import", $"/_content/{Assembly.GetExecutingAssembly().GetName().Name}/WindowHandler.js"));
+			this.aJsRuntime = jsRuntime;
 		}
 
 		/// <summary>
@@ -80,7 +81,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <param name="windowTitle">Initial window title</param>
 		public async Task OpenWindowAsync(Guid id, ElementReference bodyElementRef, WindowPositionInterop windowPosition, string? windowTitle)
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			await module.InvokeVoidAsync("OpenWindow", id.ToString(), bodyElementRef, windowPosition, windowTitle);
 		}
 
@@ -93,7 +94,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		{
 			if (windowManagement is WindowManagementImpl impl)
 			{
-				var module = await this.aModule.Value;
+				var module = await this.GetModule();
 				await module.InvokeVoidAsync("AssignWindowManagement", DotNetObjectReference.Create(new WindowManagementCallbacks(impl)));
 			}
 		}
@@ -105,7 +106,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <param name="title">A new title</param>
 		public async Task ChangeWindowTitleAsync(Guid id, string title)
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			await module.InvokeVoidAsync("ChangeWindowTitle", id.ToString(), title);
 		}
 
@@ -118,7 +119,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <exception cref="NotImplementedException"></exception>
 		public async Task MoveWindowAsync(Guid id, WindowPositionInterop newPosition)
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			await module.InvokeVoidAsync("MoveWindow", id.ToString(), newPosition);
 		}
 
@@ -129,7 +130,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <returns></returns>
 		public async Task CloseWindowAsync(Guid id)
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			await module.InvokeVoidAsync("CloseWindow", id.ToString());
 		}
 
@@ -139,7 +140,7 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <returns></returns>
 		public async Task<FeatureStatus> GetWindowManagementAPIStatusAsync()
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			return await module.InvokeAsync<FeatureStatus>("GetWindowManagementAPIStatus");
 		}
 
@@ -149,24 +150,44 @@ namespace KST.Blazor.Windows.Internal.Interop
 		/// <param name="enabled">True, if window management API should be enabled</param>
 		public async Task SetWindowManagementAPIAsync(bool enabled)
 		{
-			var module = await this.aModule.Value;
+			var module = await this.GetModule();
 			await module.InvokeVoidAsync("SetWindowManagementAPI", enabled);
 		}
 
 		/// <inheritdoc />
 		public async ValueTask DisposeAsync()
 		{
-			if (this.aModule.IsValueCreated)
+			if (this.aModule is not null)
 			{
 				try
 				{
-					await (await this.aModule.Value).DisposeAsync();
+					await this.aModule.DisposeAsync();
 				}
 				catch (JSDisconnectedException)
 				{
 					// Ignore JSDisconnectedException, as it means the JS runtime is already disposed
 				}
 			}
+		}
+
+		private async Task<IJSObjectReference> GetModule()
+		{
+			if (this.aModule is not null)
+				return this.aModule;
+
+			var assemblyName = Assembly.GetExecutingAssembly().GetName();
+
+			var jsPath = "/_content/";
+			jsPath += $"{assemblyName.Name}/";
+			jsPath += "WindowHandler.js";
+			if (assemblyName.Version is not null)
+				jsPath += $"?v={assemblyName.Version.ToString()}";
+
+			this.aModule = await this.aJsRuntime.InvokeAsync<IJSObjectReference>("import", jsPath);
+
+			await this.aModule.InvokeVoidAsync("Init");
+
+			return this.aModule;
 		}
 	}
 }
